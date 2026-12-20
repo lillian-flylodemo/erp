@@ -92,6 +92,8 @@ jobs:
     environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}
     permissions:
       contents: read
+    outputs:
+      cluster_deployed: ${{ steps.kube_check.outputs.configured }}
     env:
       TARGET_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}
       IMAGE_NAME: ${{ needs.build-and-push.outputs.image }}
@@ -168,3 +170,139 @@ jobs:
             echo "- Image: \`${IMAGE_NAME}:${IMAGE_TAG}\`"
             echo "- Namespace: \`${NAMESPACE}\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  notify-slack:
+    name: Notify Slack
+    needs: [build-and-push, deploy]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+      TARGET_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}
+      BUILD_RESULT: ${{ needs.build-and-push.result }}
+      DEPLOY_RESULT: ${{ needs.deploy.result }}
+      CLUSTER_DEPLOYED: ${{ needs.deploy.outputs.cluster_deployed }}
+      IMAGE_NAME: ${{ needs.build-and-push.outputs.image }}
+      IMAGE_TAG: ${{ needs.build-and-push.outputs.tag }}
+      COMMIT_SHA: ${{ github.sha }}
+      COMMIT_MSG: ${{ github.event.head_commit.message }}
+      ACTOR: ${{ github.actor }}
+      REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+    steps:
+      - name: Send Slack deploy notification
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${SLACK_WEBHOOK_URL}" ]]; then
+            {
+              echo "### Slack notification skipped"
+              echo ""
+              echo "\`secrets.SLACK_WEBHOOK_URL\` is not configured."
+              echo ""
+              echo "To receive deploy success/failure alerts in Slack:"
+              echo "1. Create a Slack Incoming Webhook for your target channel"
+              echo "2. Open **Settings -> Secrets and variables -> Actions -> New repository secret**"
+              echo "3. Add secret \`SLACK_WEBHOOK_URL\` with the webhook URL"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+          FIRST_LINE="${COMMIT_MSG%%$'\n'*}"
+          if [[ -z "${FIRST_LINE}" ]]; then
+            FIRST_LINE="Manual dispatch (${GITHUB_REF_NAME})"
+          fi
+
+          if [[ -n "${IMAGE_NAME}" && -n "${IMAGE_TAG}" ]]; then
+            IMAGE_REF="${IMAGE_NAME}:${IMAGE_TAG}"
+          else
+            IMAGE_REF="n/a"
+          fi
+
+          if [[ "${BUILD_RESULT}" == "failure" || "${DEPLOY_RESULT}" == "failure" ]]; then
+            COLOR="#e01e5a"
+            STATUS_LABEL="FAILED"
+            TITLE="Campus ERP deploy failed (${TARGET_ENV})"
+          elif [[ "${BUILD_RESULT}" == "cancelled" || "${DEPLOY_RESULT}" == "cancelled" ]]; then
+            COLOR="#ecb22e"
+            STATUS_LABEL="CANCELLED"
+            TITLE="Campus ERP deploy cancelled (${TARGET_ENV})"
+          elif [[ "${CLUSTER_DEPLOYED}" == "true" ]]; then
+            COLOR="#2eb67d"
+            STATUS_LABEL="DEPLOYED"
+            TITLE="Campus ERP deployed to ${TARGET_ENV}"
+          else
+            COLOR="#2eb67d"
+            STATUS_LABEL="BUILT (cluster apply skipped — KUBE_CONFIG unset)"
+            TITLE="Campus ERP ${TARGET_ENV} image built & pushed"
+          fi
+
+          PAYLOAD="$(jq -n \
+            --arg color "${COLOR}" \
+            --arg title "${TITLE}" \
+            --arg status "${STATUS_LABEL}" \
+            --arg env "${TARGET_ENV}" \
+            --arg repo "${REPO}" \
+            --arg sha "${SHORT_SHA}" \
+            --arg commit_url "${COMMIT_URL}" \
+            --arg commit_msg "${FIRST_LINE}" \
+            --arg image "${IMAGE_REF}" \
+            --arg actor "${ACTOR}" \
+            --arg build_res "${BUILD_RESULT}" \
+            --arg deploy_res "${DEPLOY_RESULT}" \
+            --arg run_url "${RUN_URL}" \
+            '{
+              text: ($title + " — " + $status),
+              attachments: [
+                {
+                  color: $color,
+                  blocks: [
+                    {
+                      type: "header",
+                      text: {
+                        type: "plain_text",
+                        text: $title,
+                        emoji: false
+                      }
+                    },
+                    {
+                      type: "section",
+                      fields: [
+                        { type: "mrkdwn", text: ("*Status:*\n" + $status) },
+                        { type: "mrkdwn", text: ("*Environment:*\n`" + $env + "`") },
+                        { type: "mrkdwn", text: ("*Build / Deploy:*\n`" + $build_res + "` / `" + $deploy_res + "`") },
+                        { type: "mrkdwn", text: ("*Triggered by:*\n" + $actor) },
+                        { type: "mrkdwn", text: ("*Commit:*\n<" + $commit_url + "|`" + $sha + "`> " + ($commit_msg | gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;"))) },
+                        { type: "mrkdwn", text: ("*Image:*\n`" + $image + "`") }
+                      ]
+                    },
+                    {
+                      type: "actions",
+                      elements: [
+                        {
+                          type: "button",
+                          text: { type: "plain_text", text: "View Workflow Run", emoji: false },
+                          url: $run_url
+                        },
+                        {
+                          type: "button",
+                          text: { type: "plain_text", text: "View Commit", emoji: false },
+                          url: $commit_url
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }')"
+
+          curl -fsS -X POST \
+            -H "Content-type: application/json" \
+            --data "${PAYLOAD}" \
+            "${SLACK_WEBHOOK_URL}" > /dev/null
+
+          echo "Sent Slack notification (${STATUS_LABEL}) for \`${TARGET_ENV}\`." >> "$GITHUB_STEP_SUMMARY"

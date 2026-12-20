@@ -44,6 +44,7 @@ kubectl apply -k k8s/overlays/staging
 - [`.github/workflows/deploy-k8s.yml`](.github/workflows/deploy-k8s.yml) — runs on `main` pushes (`web/**`, `k8s/**`) and manual dispatch:
   - Builds and pushes `ghcr.io/<owner>/<repo>-web:sha-<commit>` using `GITHUB_TOKEN`
   - Deploys to the `staging` or `production` GitHub Environment once `KUBE_CONFIG` (base64-encoded kubeconfig) is configured in **Settings -> Environments**
+  - Sends a Slack pass/fail card after every run when `SLACK_WEBHOOK_URL` is configured in **Settings -> Secrets and variables -> Actions**
 
 ## What’s included
 
