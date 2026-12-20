@@ -10,6 +10,19 @@ npm install
 npm run dev
 ```
 
+## Cloudflare Workers
+
+Packaged as a Workers **static assets SPA** via `@cloudflare/vite-plugin` + `cf` / Wrangler:
+
+```bash
+cd web
+npm run build      # Vite client build → .cloudflare/output/
+npm run preview    # local Workers-style preview
+npm run deploy     # cf deploy --prebuilt (requires Cloudflare login)
+```
+
+See [`web/cloudflare.config.ts`](web/cloudflare.config.ts) and [`web/README.md`](web/README.md).
+
 ## What’s included
 
 - Staff shell: icon rail, workplace board sidebar, workspace tabs, search (`/` / Cmd+K), inbox, My Work
@@ -21,4 +34,4 @@ npm run dev
 
 ## Stack
 
-Vite + React + TypeScript
+Vite + React + TypeScript · Cloudflare Workers (static assets)
