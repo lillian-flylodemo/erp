@@ -1,32 +1,33 @@
-# React + TypeScript + Vite
+# Campus ERP — Staff Desktop (web)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Monday.com-inspired staff desktop ERP packaged for **Docker / Kubernetes** (`dist/` + unprivileged nginx) and **Cloudflare Workers** (static assets SPA).
 
-Currently, two official plugins are available:
+## Develop
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Standard / Docker build
+
+Standard builds emit to `dist/` (used by `Dockerfile` and static hosts):
+
+```bash
+npm run build
+npm run preview
+```
+
+## Cloudflare packaging
+
+Config: [`cloudflare.config.ts`](./cloudflare.config.ts) (Workers name `campus-erp`, SPA `notFoundHandling`).
+
+Cloudflare builds enable `@cloudflare/vite-plugin` and emit under `.cloudflare/output/` (gitignored):
+
+```bash
+npm run build:cloudflare      # client assets + Workers build output
+npm run preview:cloudflare    # local Workers-style preview via Vite
+npm run deploy                # build:cloudflare + cf deploy --prebuilt
+```
+
+First deploy needs Cloudflare auth (`npx wrangler login` or `cf` auth for your account).

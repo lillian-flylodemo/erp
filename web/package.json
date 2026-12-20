@@ -6,8 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:cloudflare": "tsc -b && vite build --mode cloudflare",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "npm run build && vite preview",
+    "preview:cloudflare": "npm run build:cloudflare && vite preview --mode cloudflare",
+    "deploy": "npm run build:cloudflare && cf deploy --prebuilt"
   },
   "dependencies": {
     "lucide-react": "^1.94.0",
@@ -16,12 +19,15 @@
     "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "cf": "^1.2.0",
     "oxlint": "^1.97.0",
     "typescript": "~7.0.2",
-    "vite": "^8.4.3"
+    "vite": "^8.4.3",
+    "wrangler": "^4.176.0"
   }
 }

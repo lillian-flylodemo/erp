@@ -35,6 +35,19 @@ kubectl kustomize k8s/overlays/production
 kubectl apply -k k8s/overlays/staging
 ```
 
+## Cloudflare Workers
+
+Also packaged as a Workers **static assets SPA** via `@cloudflare/vite-plugin` + `cf` / Wrangler:
+
+```bash
+cd web
+npm run build:cloudflare    # Vite client build → .cloudflare/output/
+npm run preview:cloudflare  # local Workers-style preview
+npm run deploy              # build:cloudflare + cf deploy --prebuilt (requires Cloudflare login)
+```
+
+See [`web/cloudflare.config.ts`](web/cloudflare.config.ts) and [`web/README.md`](web/README.md).
+
 ## GitHub Actions CI/CD
 
 - [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — runs on PRs and pushes to `main`:
@@ -56,4 +69,4 @@ kubectl apply -k k8s/overlays/staging
 
 ## Stack
 
-Vite + React + TypeScript · Docker (unprivileged nginx) · Kubernetes (Kustomize) · GitHub Actions
+Vite + React + TypeScript · Docker (unprivileged nginx) · Kubernetes (Kustomize) · Cloudflare Workers · GitHub Actions
