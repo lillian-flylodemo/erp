@@ -1,6 +1,6 @@
 # Campus ERP — Staff Desktop (web)
 
-Monday.com-inspired staff desktop ERP packaged for **Docker / Kubernetes** (`dist/` + unprivileged nginx) and **Cloudflare Workers** (static assets SPA).
+Monday.com-inspired staff desktop ERP packaged for **Docker / Kubernetes** (`dist/` served by unprivileged nginx on port `8080`).
 
 ## Develop
 
@@ -9,25 +9,22 @@ npm install
 npm run dev
 ```
 
-## Standard / Docker build
+## Build & lint
 
-Standard builds emit to `dist/` (used by `Dockerfile` and static hosts):
+Standard Vite builds emit static assets to `dist/` (consumed by [`Dockerfile`](./Dockerfile)):
 
 ```bash
+npm run lint
 npm run build
 npm run preview
 ```
 
-## Cloudflare packaging
-
-Config: [`cloudflare.config.ts`](./cloudflare.config.ts) (Workers name `campus-erp`, SPA `notFoundHandling`).
-
-Cloudflare builds enable `@cloudflare/vite-plugin` and emit under `.cloudflare/output/` (gitignored):
+## Container & Kubernetes
 
 ```bash
-npm run build:cloudflare      # client assets + Workers build output
-npm run preview:cloudflare    # local Workers-style preview via Vite
-npm run deploy                # build:cloudflare + cf deploy --prebuilt
+# Build and run locally (from repo root)
+docker build -t campus-erp-web:local ./web
+docker run --rm -p 8080:8080 campus-erp-web:local
 ```
 
-First deploy needs Cloudflare auth (`npx wrangler login` or `cf` auth for your account).
+See the root [`README.md`](../README.md), [`k8s/`](../k8s), and [`.github/workflows/`](../.github/workflows) for Kustomize overlays (`staging`, `production`) and GitHub Actions CI/CD.
