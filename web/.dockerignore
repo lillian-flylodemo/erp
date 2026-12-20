@@ -1,0 +1,10 @@
+node_modules
+dist
+dist-ssr
+.git
+.gitignore
+.env*
+.cloudflare
+.wrangler
+*.log
+README.md

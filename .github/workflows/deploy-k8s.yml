@@ -1,0 +1,170 @@
+name: Build & Deploy (Kubernetes)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "k8s/**"
+      - ".github/workflows/deploy-k8s.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target Kubernetes environment
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+      image_tag:
+        description: Optional existing GHCR tag to promote (leave blank to build from HEAD)
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-k8s-${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-push:
+    name: Build & push image to GHCR
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve image coordinates
+        id: meta
+        run: |
+          set -euo pipefail
+          REPO_LOWER="$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          IMAGE="ghcr.io/${REPO_LOWER}-web"
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ inputs.image_tag }}" ]]; then
+            TAG="${{ inputs.image_tag }}"
+            echo "skip_build=true" >> "$GITHUB_OUTPUT"
+          else
+            TAG="sha-${GITHUB_SHA:0:12}"
+            echo "skip_build=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        if: steps.meta.outputs.skip_build == 'false'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        if: steps.meta.outputs.skip_build == 'false'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push container image
+        if: steps.meta.outputs.skip_build == 'false'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./web
+          file: ./web/Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: |
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+            ${{ steps.meta.outputs.image }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to Kubernetes
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}
+    permissions:
+      contents: read
+    env:
+      TARGET_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}
+      IMAGE_NAME: ${{ needs.build-and-push.outputs.image }}
+      IMAGE_TAG: ${{ needs.build-and-push.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check cluster credentials
+        id: kube_check
+        env:
+          KUBE_CONFIG_B64: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${KUBE_CONFIG_B64}" ]]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Kubernetes deploy skipped (${TARGET_ENV})"
+              echo ""
+              echo "Image \`${IMAGE_NAME}:${IMAGE_TAG}\` was pushed to GHCR, but \`secrets.KUBE_CONFIG\` is not configured for the \`${TARGET_ENV}\` GitHub Environment."
+              echo ""
+              echo "To enable cluster deploys:"
+              echo "1. Open **Settings -> Environments -> ${TARGET_ENV}**"
+              echo "2. Add secret \`KUBE_CONFIG\` with your base64-encoded kubeconfig (\`base64 -w0 ~/.kube/config\`)"
+            } >> "$GITHUB_STEP_SUMMARY"
+            if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+              echo "::error::KUBE_CONFIG secret is not set on environment '${TARGET_ENV}'."
+              exit 1
+            fi
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up kubectl
+        if: steps.kube_check.outputs.configured == 'true'
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.31.0
+
+      - name: Install kustomize
+        if: steps.kube_check.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          curl -fsSL https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.5.0/kustomize_v5.5.0_linux_amd64.tar.gz \
+            | tar -xz -C /usr/local/bin kustomize
+
+      - name: Apply Kustomize overlay and verify rollout
+        if: steps.kube_check.outputs.configured == 'true'
+        env:
+          KUBE_CONFIG_B64: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          set -euo pipefail
+          KUBE_TMP="$(mktemp)"
+          trap 'rm -f "${KUBE_TMP}"' EXIT
+          echo "${KUBE_CONFIG_B64}" | base64 --decode > "${KUBE_TMP}"
+          chmod 600 "${KUBE_TMP}"
+          export KUBECONFIG="${KUBE_TMP}"
+
+          if [[ "${TARGET_ENV}" == "production" ]]; then
+            NAMESPACE="campus-erp"
+          else
+            NAMESPACE="campus-erp-staging"
+          fi
+
+          pushd "k8s/overlays/${TARGET_ENV}" > /dev/null
+          kustomize edit set image "ghcr.io/lillian-flylodemo/erp-web=${IMAGE_NAME}:${IMAGE_TAG}"
+          popd > /dev/null
+
+          kubectl apply -k "k8s/overlays/${TARGET_ENV}"
+          kubectl rollout status deployment/campus-erp-web -n "${NAMESPACE}" --timeout=180s
+
+          {
+            echo "### Deployed \`campus-erp-web\` to \`${TARGET_ENV}\`"
+            echo ""
+            echo "- Image: \`${IMAGE_NAME}:${IMAGE_TAG}\`"
+            echo "- Namespace: \`${NAMESPACE}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

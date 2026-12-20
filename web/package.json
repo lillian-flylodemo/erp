@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:cloudflare": "tsc -b && vite build --mode cloudflare",
     "lint": "oxlint",
     "preview": "npm run build && vite preview",
-    "deploy": "npm run build && cf deploy --prebuilt"
+    "preview:cloudflare": "npm run build:cloudflare && vite preview --mode cloudflare",
+    "deploy": "npm run build:cloudflare && cf deploy --prebuilt"
   },
   "dependencies": {
     "lucide-react": "^1.94.0",
