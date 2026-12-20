@@ -82,10 +82,32 @@ jobs:
           [[ "${HEALTH}" == "ok" ]] || { echo "Unexpected /healthz response: ${HEALTH}"; exit 1; }
           [[ "${READY}" == "ready" ]] || { echo "Unexpected /readyz response: ${READY}"; exit 1; }
 
-          curl -fsSI http://127.0.0.1:8080/ | grep -iq '^x-content-type-options: *nosniff'
-          curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root"></div>'
-          curl -fsS http://127.0.0.1:8080/students/demo | grep -q '<div id="root"></div>'
-          echo "Container smoke test passed (/healthz, /readyz, /, SPA fallback, security headers)."
+          HEADERS="$(curl -fsSI http://127.0.0.1:8080/)"
+          grep -iq '^x-content-type-options: *nosniff' <<< "${HEADERS}" \
+            || { echo "Missing X-Content-Type-Options header:"; echo "${HEADERS}"; exit 1; }
+          grep -iq '^referrer-policy: *strict-origin-when-cross-origin' <<< "${HEADERS}" \
+            || { echo "Missing Referrer-Policy header:"; echo "${HEADERS}"; exit 1; }
+          grep -iq '^cache-control: *no-cache' <<< "${HEADERS}" \
+            || { echo "Missing Cache-Control header:"; echo "${HEADERS}"; exit 1; }
+
+          INDEX_HTML="$(curl -fsS http://127.0.0.1:8080/)"
+          grep -q '<div id="root"></div>' <<< "${INDEX_HTML}" \
+            || { echo "Root mount missing in /"; exit 1; }
+
+          ASSET_PATH="$(grep -oE '/assets/[^"]+\.js' <<< "${INDEX_HTML}")"
+          ASSET_PATH="${ASSET_PATH%%$'\n'*}"
+          [[ -n "${ASSET_PATH}" ]] || { echo "No /assets/*.js bundle found in /"; exit 1; }
+          ASSET_HEADERS="$(curl -fsSI "http://127.0.0.1:8080${ASSET_PATH}")"
+          grep -iq '^x-content-type-options: *nosniff' <<< "${ASSET_HEADERS}" \
+            || { echo "Missing X-Content-Type-Options header on ${ASSET_PATH}:"; echo "${ASSET_HEADERS}"; exit 1; }
+          grep -iq '^cache-control:.*immutable' <<< "${ASSET_HEADERS}" \
+            || { echo "Missing immutable Cache-Control header on ${ASSET_PATH}:"; echo "${ASSET_HEADERS}"; exit 1; }
+
+          SPA_HTML="$(curl -fsS http://127.0.0.1:8080/students/demo)"
+          grep -q '<div id="root"></div>' <<< "${SPA_HTML}" \
+            || { echo "Root mount missing in /students/demo"; exit 1; }
+
+          echo "Container smoke test passed (/healthz, /readyz, /, /assets/, SPA fallback, security headers)."
 
   kubernetes:
     name: Validate K8s manifests
