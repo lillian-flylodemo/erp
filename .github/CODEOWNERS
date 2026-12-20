@@ -1,0 +1,6 @@
+# Default owner for Campus ERP repository
+* @lillian-flylodemo
+
+# Require explicit owner review on CI/CD workflows and Kubernetes manifests
+/.github/workflows/ @lillian-flylodemo
+/k8s/ @lillian-flylodemo
