@@ -40,6 +40,7 @@ jobs:
     outputs:
       image: ${{ steps.meta.outputs.image }}
       tag: ${{ steps.meta.outputs.tag }}
+      promoted: ${{ steps.meta.outputs.skip_build }}
     steps:
       - uses: actions/checkout@v4
 
@@ -184,6 +185,8 @@ jobs:
       BUILD_RESULT: ${{ needs.build-and-push.result }}
       DEPLOY_RESULT: ${{ needs.deploy.result }}
       CLUSTER_DEPLOYED: ${{ needs.deploy.outputs.cluster_deployed }}
+      PROMOTED: ${{ needs.build-and-push.outputs.promoted }}
+      DISPATCH_IMAGE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.image_tag || '' }}
       IMAGE_NAME: ${{ needs.build-and-push.outputs.image }}
       IMAGE_TAG: ${{ needs.build-and-push.outputs.tag }}
       COMMIT_SHA: ${{ github.sha }}
@@ -219,8 +222,15 @@ jobs:
 
           if [[ -n "${IMAGE_NAME}" && -n "${IMAGE_TAG}" ]]; then
             IMAGE_REF="${IMAGE_NAME}:${IMAGE_TAG}"
+          elif [[ -n "${DISPATCH_IMAGE_TAG}" ]]; then
+            IMAGE_REF="${DISPATCH_IMAGE_TAG}"
           else
             IMAGE_REF="n/a"
+          fi
+
+          IS_PROMOTION="false"
+          if [[ "${PROMOTED}" == "true" || -n "${DISPATCH_IMAGE_TAG}" ]]; then
+            IS_PROMOTION="true"
           fi
 
           if [[ "${BUILD_RESULT}" == "failure" || "${DEPLOY_RESULT}" == "failure" ]]; then
@@ -231,6 +241,10 @@ jobs:
             COLOR="#ecb22e"
             STATUS_LABEL="CANCELLED"
             TITLE="Campus ERP deploy cancelled (${TARGET_ENV})"
+          elif [[ "${BUILD_RESULT}" != "success" || "${DEPLOY_RESULT}" != "success" ]]; then
+            COLOR="#ecb22e"
+            STATUS_LABEL="SKIPPED"
+            TITLE="Campus ERP deploy skipped (${TARGET_ENV})"
           elif [[ "${CLUSTER_DEPLOYED}" == "true" ]]; then
             COLOR="#2eb67d"
             STATUS_LABEL="DEPLOYED"
@@ -241,12 +255,13 @@ jobs:
             TITLE="Campus ERP ${TARGET_ENV} image built & pushed"
           fi
 
+          PROMOTED_TAG="${IMAGE_TAG:-${DISPATCH_IMAGE_TAG}}"
+
           PAYLOAD="$(jq -n \
             --arg color "${COLOR}" \
             --arg title "${TITLE}" \
             --arg status "${STATUS_LABEL}" \
             --arg env "${TARGET_ENV}" \
-            --arg repo "${REPO}" \
             --arg sha "${SHORT_SHA}" \
             --arg commit_url "${COMMIT_URL}" \
             --arg commit_msg "${FIRST_LINE}" \
@@ -255,7 +270,20 @@ jobs:
             --arg build_res "${BUILD_RESULT}" \
             --arg deploy_res "${DEPLOY_RESULT}" \
             --arg run_url "${RUN_URL}" \
-            '{
+            --arg is_promotion "${IS_PROMOTION}" \
+            --arg promoted_tag "${PROMOTED_TAG}" \
+            '
+            def esc: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;");
+            ($is_promotion == "true") as $promoted |
+            (if $promoted
+              then ("*Revision:*\nPromoted image tag `" + ($promoted_tag | esc) + "`")
+              else ("*Commit:*\n<" + $commit_url + "|`" + $sha + "`> " + ($commit_msg | esc))
+            end) as $rev_field |
+            (if $promoted
+              then ("<" + $run_url + "|View Workflow Run>")
+              else ("<" + $run_url + "|View Workflow Run> · <" + $commit_url + "|View Commit>")
+            end) as $links_text |
+            {
               text: ($title + " — " + $status),
               attachments: [
                 {
@@ -275,23 +303,17 @@ jobs:
                         { type: "mrkdwn", text: ("*Status:*\n" + $status) },
                         { type: "mrkdwn", text: ("*Environment:*\n`" + $env + "`") },
                         { type: "mrkdwn", text: ("*Build / Deploy:*\n`" + $build_res + "` / `" + $deploy_res + "`") },
-                        { type: "mrkdwn", text: ("*Triggered by:*\n" + $actor) },
-                        { type: "mrkdwn", text: ("*Commit:*\n<" + $commit_url + "|`" + $sha + "`> " + ($commit_msg | gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;"))) },
-                        { type: "mrkdwn", text: ("*Image:*\n`" + $image + "`") }
+                        { type: "mrkdwn", text: ("*Triggered by:*\n" + ($actor | esc)) },
+                        { type: "mrkdwn", text: $rev_field },
+                        { type: "mrkdwn", text: ("*Image:*\n`" + ($image | esc) + "`") }
                       ]
                     },
                     {
-                      type: "actions",
+                      type: "context",
                       elements: [
                         {
-                          type: "button",
-                          text: { type: "plain_text", text: "View Workflow Run", emoji: false },
-                          url: $run_url
-                        },
-                        {
-                          type: "button",
-                          text: { type: "plain_text", text: "View Commit", emoji: false },
-                          url: $commit_url
+                          type: "mrkdwn",
+                          text: $links_text
                         }
                       ]
                     }
