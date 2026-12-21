@@ -11,6 +11,7 @@ import { useApp } from '../../context/AppContext'
 import type { BoardViewMode } from '../../types'
 import { getWorkplace } from '../../data/workplaces'
 import { TableView } from './TableView'
+import { SampleDatasetBadge } from './SampleDatasetBadge'
 import { KanbanView } from './KanbanView'
 import { TimelineView, CalendarView, ChartView, DashboardView } from './AltViews'
 
@@ -122,6 +123,7 @@ export function BoardView({ boardId, initialView }: { boardId: string; initialVi
           >
             <Rows3 size={14} /> {density === 'compact' ? 'Comfortable' : 'Compact'}
           </button>
+          {board.workplaceId === 'admissions' && <SampleDatasetBadge />}
           <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--text-faint)' }}>
             {selectedIds.size} selected
           </span>
