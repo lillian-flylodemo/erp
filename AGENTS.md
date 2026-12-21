@@ -94,7 +94,8 @@ Use these exact coordinates whenever the user runs one of the shorthand pipeline
 2. Post a feature request message in `#lil-erp-feature-request` (`C0CU7Q1FQR3`) that intentionally duplicates that existing `LDT` work item.
 3. Subscribe to `#lil-erp-feature-request` (with a 2-minute fallback timer) so you wake up when `lil-slack-erp-request` replies in-thread.
 4. Verify no new duplicate issue was created in `LDT`. Check the Slack thread reply to confirm the requestor was informed that an existing feature request already exists and pointed to the Jira ticket URL (`https://flylo-air.atlassian.net/browse/<KEY>`) to view its current status; if the automation reply omitted the Jira URL or status, post a concise clarifying reply in that Slack thread pointing the requestor to the existing Jira ticket and its status.
-5. Report the Slack permalink, the matched existing Jira key + URL + status, and confirm no duplicate ticket was created.
+5. Add a closed reaction emoji (`lock`, via `slack_add_reaction`) on the duplicated parent Slack message to visibly mark the request as closed.
+6. Report the Slack permalink, the matched existing Jira key + URL + status, and confirm no duplicate ticket was created and the closed reaction emoji was added.
 
 ### `run hop 2`
 
