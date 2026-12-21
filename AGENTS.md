@@ -80,7 +80,9 @@ Use these exact coordinates whenever the user runs one of the shorthand pipeline
   - `Done`: status ID `10217`, transition ID `"41"`
 - **Jira `@Build` / `Cursor` app user:** `accountId: "712020:1eae70d8-9106-4a98-a8b1-62a8be13c090"`
 
-### `run hop 1 new`
+### `run hop 1` *(default for `run hop 1 new`)*
+
+If the user types bare `run hop 1`, treat it as `run hop 1 new`.
 
 1. Query `project = LDT ORDER BY created DESC` (`searchJiraIssuesUsingJql`) to inspect existing tickets so the new request is guaranteed not to duplicate any open or past `LDT` issue.
 2. Post a realistic, concise, non-duplicate Campus ERP feature request to `#lil-erp-feature-request` (`C0CU7Q1FQR3`) via `slack_send_message`, referencing `lillian-flylodemo/erp`.
