@@ -41,6 +41,12 @@ cd web && npm ci && npm run lint && npm run build
 # 2. Container build + read-only non-root smoke test (whenever web/Dockerfile or web/nginx.conf changes)
 docker build -t campus-erp-web:local ./web
 docker run --rm -d --name erp-smoke --read-only --tmpfs /tmp --tmpfs /var/cache/nginx --user 101:101 -p 8080:8080 campus-erp-web:local
+for _ in $(seq 1 20); do
+  if curl -fsS http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.5
+done
 curl -fsS http://127.0.0.1:8080/healthz
 curl -fsS http://127.0.0.1:8080/readyz
 curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'
