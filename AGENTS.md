@@ -98,13 +98,19 @@ Use these exact coordinates whenever the user runs one of the shorthand pipeline
 
 ### `run hop 2`
 
+Autonomous `run hop 2` is strictly for **low-risk PRs**. Any **high-risk PR** requires **human-in-the-loop** approval before execution and before merge.
+
 1. Pick the target Jira work item in `LDT`: use the key the user named if given, otherwise select the most recent unstarted Campus ERP ticket in `To Do` (or `Open`) that does not already have an open PR on `lillian-flylodemo/erp`.
-2. Transition that Jira work item to **`In Progress`** (`transitionJiraIssue` with transition ID `"21"`) and confirm the transition succeeded.
-3. Trigger the Jira -> GitHub Cloud Agent automation by posting an HTML `@Build` mention comment on the Jira issue (`addOrEditJiraIssueComment`, `contentFormat: "html"`):
+2. **Risk gate (mandatory before transitioning or triggering `@Build`):**
+   - **Low-risk (autonomous `run hop 2` allowed):** Scoped UI badges/copy/styling updates, isolated frontend tweaks on sample data, documentation/template updates, or non-breaking tests with no impact on security, auth/RBAC, secrets, financial/student-record integrity, or infrastructure.
+   - **High-risk (Human-in-the-Loop REQUIRED):** Anything touching Kubernetes manifests (`k8s/`), container/nginx security config (`web/Dockerfile`, `web/nginx.conf`), CI/CD workflows (`.github/workflows/`), secrets/env configuration, authentication/RBAC/segregation-of-duties logic, financial or student-record posting/compliance workflows, API/data schemas, or production deployments.
+   - **If High-risk:** **STOP before running autonomous Hop 2.** Do NOT transition or trigger `@Build` automatically. Report why the ticket is high-risk, present a concise implementation & rollback plan (files affected, blast radius, required checks), and ask the human for explicit approval to proceed. Even after human sign-off to open the PR, mark it high-risk, keep Jira in **`In Review`** (transition ID `"31"`), and require explicit human code review and merge (`@lillian-flylodemo` via `.github/CODEOWNERS`).
+3. **For approved Low-risk tickets:** Transition that Jira work item to **`In Progress`** (`transitionJiraIssue` with transition ID `"21"`) and confirm the transition succeeded.
+4. Trigger the Jira -> GitHub Cloud Agent automation by posting an HTML `@Build` mention comment on the Jira issue (`addOrEditJiraIssueComment`, `contentFormat: "html"`):
    `<p><span data-type="mention" data-user-id="712020:1eae70d8-9106-4a98-a8b1-62a8be13c090">@Build</span> repo=lillian-flylodemo/erp branch=main implement this task and open a PR against main following AGENTS.md.</p>`
-4. Follow the automation flow end-to-end (use a short timer / subscription rather than blocking shell sleeps):
+5. Follow the automation flow end-to-end (use a short timer / subscription rather than blocking shell sleeps):
    - Confirm `@Build` replies on the Jira ticket with the agent and PR link.
    - Verify the GitHub PR opened against `main` on `lillian-flylodemo/erp` and check all CI/review checks (`Web lint & build`, `Container build check`, `Validate K8s manifests`, `Cursor Bugbot`, `Cursor Security Agent`).
    - Transition the Jira work item to **`In Review`** (transition ID `"31"`) once the PR is open and green.
-   - Report the Jira ticket URL + status (`In Progress` -> `In Review`), the GitHub PR URL + CI status, and note that merging the PR triggers `Build & Deploy (Kubernetes)` -> GHCR push -> Slack deploy card in `#lil-erp-deploy` (`C0CTTGPGRUP`) (and transition to **`Done`**, ID `"41"`, after merge if requested).
+   - Report the risk classification (`Low-risk`), Jira ticket URL + status (`In Progress` -> `In Review`), GitHub PR URL + CI status, and note that merging the PR triggers `Build & Deploy (Kubernetes)` -> GHCR push -> Slack deploy card in `#lil-erp-deploy` (`C0CTTGPGRUP`) (and transition to **`Done`**, ID `"41"`, after merge if requested).
 
