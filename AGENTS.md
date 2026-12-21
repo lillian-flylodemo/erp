@@ -91,7 +91,7 @@ Use these exact coordinates whenever the user runs one of the shorthand pipeline
    - **High-risk:** Post a **Risk Analysis & Verdict** comment on `LDT-<N>` (noting Human-in-the-Loop required, blast radius, and rollback plan), set label `high-risk` (preserving existing non-risk labels and removing `low-risk` if present), and assign to **`Lillian Toh`** (`{"id": "712020:2ded38a0-19f4-45c7-b775-5a0a10be03c1"}`).
 6. Report the Slack message link, the new Jira key + URL (`https://flylo-air.atlassian.net/browse/LDT-<N>`), confirmed status (`To Do`), risk verdict + label (`low-risk` or `high-risk`), and assignee (`Jira Delivery Agent` or `Lillian Toh`).
 
-### `run hop 1 duplicate`
+### `run hop 1 dup` *(also matches `run hop 1 duplicate`)*
 
 1. Query `project = LDT ORDER BY created DESC` (`searchJiraIssuesUsingJql`) and pick an existing Campus ERP feature request in `LDT` (e.g. `LDT-11` or the latest open Campus ERP ticket).
 2. Post a feature request message in `#lil-erp-feature-request` (`C0CU7Q1FQR3`) that intentionally duplicates that existing `LDT` work item.
