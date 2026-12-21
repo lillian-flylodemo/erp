@@ -63,3 +63,57 @@ done
 - **Kubernetes container hardening:** Keep `runAsNonRoot: true`, UID/GID `101`, `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`, and `capabilities.drop: [ALL]` in `k8s/base/deployment.yaml`, and preserve `/healthz` + `/readyz` on port `8080`.
 - **Idempotent workspace tabs:** Keep tab creation deterministic in `web/src/context/AppContext.tsx` so React StrictMode double-renders do not collide on tab IDs.
 - **No secrets in git or PR CI:** Keep `KUBE_CONFIG` scoped to GitHub Environments (`staging`, `production`) and `SLACK_WEBHOOK_URL` in repository Actions secrets.
+
+## Pipeline demo commands (`run hop 1` / `run hop 2`)
+
+Use these exact coordinates whenever the user runs one of the shorthand pipeline commands below:
+
+- **Slack intake channel:** `#lil-erp-feature-request` (`channel_id: C0CU7Q1FQR3`)
+- **Slack deploy alerts channel:** `#lil-erp-deploy` (`channel_id: C0CTTGPGRUP`)
+- **Slack -> Jira Automation:** `lil-slack-erp-request` (`9a440125-42cd-4b46-b989-f750f1df76db`, `https://cursor.com/automations/9a440125-42cd-4b46-b989-f750f1df76db`)
+- **Jira site & project:** `https://flylo-air.atlassian.net` (`cloudId: 17a82e8a-7a2e-44b6-8733-f94b2be18aef`), project `LDT` (`ERP`, board `99`)
+- **Jira `LDT` workflow transitions:**
+  - `Open` (`Request from Slack` column): status ID `1`, transition ID `"2"`
+  - `To Do`: status ID `10215`, transition ID `"11"`
+  - `In Progress`: status ID `3`, transition ID `"21"`
+  - `In Review`: status ID `10216`, transition ID `"31"`
+  - `Done`: status ID `10217`, transition ID `"41"`
+- **Jira `@Build` / `Cursor` app user:** `accountId: "712020:1eae70d8-9106-4a98-a8b1-62a8be13c090"`
+
+### `run hop 1 new`
+
+1. Query `project = LDT ORDER BY created DESC` (`searchJiraIssuesUsingJql`) to inspect existing tickets so the new request is guaranteed not to duplicate any open or past `LDT` issue.
+2. Post a realistic, concise, non-duplicate Campus ERP feature request to `#lil-erp-feature-request` (`C0CU7Q1FQR3`) via `slack_send_message`, referencing `lillian-flylodemo/erp`.
+3. Subscribe to `#lil-erp-feature-request` (with a 2-minute fallback timer) so you wake up when `lil-slack-erp-request` finishes and replies in-thread.
+4. Verify the newly created `LDT-<N>` issue in Jira and ensure its status is **`To Do`** (status ID `10215`): if it landed in another status (such as `Open`), call `transitionJiraIssue` with transition ID `"11"` (`To Do`).
+5. Report the Slack message link, the new Jira key + URL (`https://flylo-air.atlassian.net/browse/LDT-<N>`), and confirm it is in `To Do`.
+
+### `run hop 1 duplicate`
+
+1. Query `project = LDT ORDER BY created DESC` (`searchJiraIssuesUsingJql`) and pick an existing Campus ERP feature request in `LDT` (e.g. `LDT-11` or the latest open Campus ERP ticket).
+2. Post a feature request message in `#lil-erp-feature-request` (`C0CU7Q1FQR3`) that intentionally duplicates that existing `LDT` work item.
+3. Subscribe to `#lil-erp-feature-request` (with a 2-minute fallback timer) so you wake up when `lil-slack-erp-request` replies in-thread.
+4. Verify no new duplicate issue was created in `LDT`. Check the Slack thread reply to confirm the requestor was informed that an existing feature request already exists and pointed to the Jira ticket URL (`https://flylo-air.atlassian.net/browse/<KEY>`) to view its current status; if the automation reply omitted the Jira URL or status, post a concise clarifying reply in that Slack thread pointing the requestor to the existing Jira ticket and its status.
+5. Report the Slack permalink, the matched existing Jira key + URL + status, and confirm no duplicate ticket was created.
+
+### `run hop 2`
+
+Autonomous `run hop 2` is strictly for **low-risk PRs**. Any **high-risk PR** requires **human-in-the-loop** approval before execution and before merge.
+
+1. **Select and validate the target Jira work item in `LDT`:**
+   - Use the Jira key the user named if given; otherwise select the most recent unstarted Campus ERP ticket in `To Do` or `Open`.
+   - **Guardrail (applies to both named and auto-selected tickets):** Confirm the ticket is currently in `To Do` or `Open` AND does not already have an open PR on `lillian-flylodemo/erp`. If a named ticket is already `In Progress`, `In Review`, `Done`, or already has an open PR, **stop and report its current status/PR** rather than moving it backward or opening a duplicate PR.
+2. **Pre-execution risk gate (mandatory before transitioning or triggering `@Build`):**
+   - **Low-risk (autonomous `run hop 2` allowed):** Scoped UI badges/copy/styling updates, isolated frontend tweaks on sample data, documentation/template updates, or non-breaking tests with no impact on security, auth/RBAC, secrets, financial/student-record integrity, or infrastructure.
+   - **High-risk (Human-in-the-Loop REQUIRED):** Anything touching Kubernetes manifests (`k8s/`), container/nginx security config (`web/Dockerfile`, `web/nginx.conf`), CI/CD workflows (`.github/workflows/`), secrets/env configuration, authentication/RBAC/segregation-of-duties logic, financial or student-record posting/compliance workflows, API/data schemas, or production deployments.
+   - **If High-risk:** **STOP before transitioning Jira or triggering `@Build`.** Report why the ticket is high-risk, present a concise implementation & rollback plan (files affected, blast radius, required checks), and ask the human for explicit approval to proceed. Once the human explicitly approves execution, continue with steps 3–5 below while flagging the PR as **High-Risk (Human-in-the-Loop required)** and enforcing mandatory human review and merge (`@lillian-flylodemo` via `.github/CODEOWNERS`; never auto-merge).
+3. **Transition Jira to `In Progress`:** For low-risk tickets (or high-risk tickets after explicit human approval), transition the work item to **`In Progress`** (`transitionJiraIssue` with transition ID `"21"`) and confirm the transition succeeded.
+4. **Trigger `@Build` on Jira:** Post an HTML `@Build` mention comment on the Jira issue (`addOrEditJiraIssueComment`, `contentFormat: "html"`):
+   `<p><span data-type="mention" data-user-id="712020:1eae70d8-9106-4a98-a8b1-62a8be13c090">@Build</span> repo=lillian-flylodemo/erp branch=main implement this task and open a PR against main following AGENTS.md.</p>`
+5. **Track end-to-end & re-verify PR risk on the actual diff** (use a short timer / subscription rather than blocking shell sleeps):
+   - Confirm `@Build` replies on the Jira ticket with the agent and PR link.
+   - Inspect the opened GitHub PR's actual changed files (`gh pr view <num> --json files`) and re-run the risk classification against the real diff. If a ticket initially classified as `Low-risk` touched any high-risk path (`k8s/`, `web/Dockerfile`, `web/nginx.conf`, `.github/workflows/`, secrets, auth/RBAC/segregation-of-duties, financial/student-record posting, or API/data schemas), **escalate the PR to High-Risk (Human-in-the-Loop required)**, list the offending paths, and require explicit human review (`@lillian-flylodemo`) before merge.
+   - Verify all CI/review checks (`Web lint & build`, `Container build check`, `Validate K8s manifests`, `Cursor Bugbot`, `Cursor Security Agent`).
+   - Transition the Jira work item to **`In Review`** (transition ID `"31"`) once the PR is open and checks pass.
+   - Report the final risk classification (`Low-risk` or `High-risk — Human-in-the-Loop required`), Jira ticket URL + status (`In Progress` -> `In Review`), GitHub PR URL + CI status, and note that merging the PR triggers `Build & Deploy (Kubernetes)` -> GHCR push -> Slack deploy card in `#lil-erp-deploy` (`C0CTTGPGRUP`) (and transition to **`Done`**, ID `"41"`, after merge if requested).
+
