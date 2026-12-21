@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { getStudent } from '../../data/students'
 import { getPerson } from '../../data/people'
 import { useApp } from '../../context/AppContext'
@@ -21,9 +21,26 @@ export function StudentHub({ studentId }: { studentId: string }) {
   const student = getStudent(studentId)
   const { openTab, showToast } = useApp()
   const [tab, setTab] = useState<HubTab>('Overview')
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+  const copied = copiedId === studentId
+
+  useEffect(() => {
+    if (!copiedId) return
+    const timer = window.setTimeout(() => setCopiedId(null), 2000)
+    return () => window.clearTimeout(timer)
+  }, [copiedId])
 
   if (!student) return <div className="empty">Student not found.</div>
   const owner = getPerson(student.ownerId)
+
+  const copyStudentId = async () => {
+    try {
+      await navigator.clipboard.writeText(student.studentId)
+      setCopiedId(studentId)
+    } catch {
+      showToast('Could not copy student ID', 'danger')
+    }
+  }
 
   return (
     <div className="hub">
@@ -44,6 +61,17 @@ export function StudentHub({ studentId }: { studentId: string }) {
               </h1>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 6 }}>
                 <span className="mono">{student.studentId}</span>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ padding: '1px 8px', fontSize: 12 }}
+                  onClick={copyStudentId}
+                  aria-label={`Copy Student ID ${student.studentId}`}
+                  title="Copy Student ID"
+                  aria-live="polite"
+                >
+                  {copied ? 'Copied' : 'Copy Student ID'}
+                </button>
                 <span
                   className="status-label"
                   style={{ background: student.statusColor, minWidth: 'auto' }}
