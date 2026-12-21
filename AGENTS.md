@@ -86,7 +86,10 @@ Use these exact coordinates whenever the user runs one of the shorthand pipeline
 2. Post a realistic, concise, non-duplicate Campus ERP feature request to `#lil-erp-feature-request` (`C0CU7Q1FQR3`) via `slack_send_message`, referencing `lillian-flylodemo/erp`.
 3. Subscribe to `#lil-erp-feature-request` (with a 2-minute fallback timer) so you wake up when `lil-slack-erp-request` finishes and replies in-thread.
 4. Verify the newly created `LDT-<N>` issue in Jira and ensure its status is **`To Do`** (status ID `10215`): if it landed in another status (such as `Open`), call `transitionJiraIssue` with transition ID `"11"` (`To Do`).
-5. Report the Slack message link, the new Jira key + URL (`https://flylo-air.atlassian.net/browse/LDT-<N>`), and confirm it is in `To Do`.
+5. **Run the Risk Analyser on `LDT-<N>`** (using the same Low-risk vs High-risk criteria defined under `run hop 2`) if `lil-slack-erp-request` did not already attach a risk verdict, label, and assignee:
+   - **Low-risk:** Post a **Risk Analysis & Verdict** comment on `LDT-<N>`, set label `low-risk` (preserving existing non-risk labels and removing `high-risk` if present), and assign to **`Jira Delivery Agent`** (`{"id": "712020:26b2f4f0-1792-445b-a15d-c0729b828de6"}`).
+   - **High-risk:** Post a **Risk Analysis & Verdict** comment on `LDT-<N>` (noting Human-in-the-Loop required, blast radius, and rollback plan), set label `high-risk` (preserving existing non-risk labels and removing `low-risk` if present), and assign to **`Lillian Toh`** (`{"id": "712020:2ded38a0-19f4-45c7-b775-5a0a10be03c1"}`).
+6. Report the Slack message link, the new Jira key + URL (`https://flylo-air.atlassian.net/browse/LDT-<N>`), confirmed status (`To Do`), risk verdict + label (`low-risk` or `high-risk`), and assignee (`Jira Delivery Agent` or `Lillian Toh`).
 
 ### `run hop 1 duplicate`
 
@@ -94,7 +97,8 @@ Use these exact coordinates whenever the user runs one of the shorthand pipeline
 2. Post a feature request message in `#lil-erp-feature-request` (`C0CU7Q1FQR3`) that intentionally duplicates that existing `LDT` work item.
 3. Subscribe to `#lil-erp-feature-request` (with a 2-minute fallback timer) so you wake up when `lil-slack-erp-request` replies in-thread.
 4. Verify no new duplicate issue was created in `LDT`. Check the Slack thread reply to confirm the requestor was informed that an existing feature request already exists and pointed to the Jira ticket URL (`https://flylo-air.atlassian.net/browse/<KEY>`) to view its current status; if the automation reply omitted the Jira URL or status, post a concise clarifying reply in that Slack thread pointing the requestor to the existing Jira ticket and its status.
-5. Report the Slack permalink, the matched existing Jira key + URL + status, and confirm no duplicate ticket was created.
+5. Add a closed reaction emoji (`lock`, via `slack_add_reaction`) on the duplicated parent Slack message to visibly mark the request as closed.
+6. Report the Slack permalink, the matched existing Jira key + URL + status, and confirm no duplicate ticket was created and the closed reaction emoji was added.
 
 ### `run hop 2`
 
